@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.sqlite3
+media/
+record/data/recordings.csv
+.env
+.git/
+.gitignore
+.vscode/
+.idea/

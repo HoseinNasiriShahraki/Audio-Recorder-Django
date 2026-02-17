@@ -1,0 +1,6 @@
+.github
+.venv
+db.sqlite3
+**prompts.txt
+**recordings.csv
+/media

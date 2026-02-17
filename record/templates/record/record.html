@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Audio Recording</title>
+    <style>
+      body {
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        background: #0f172a;
+        color: #f8fafc;
+        min-height: 100vh;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 32px;
+      }
+      .card {
+        max-width: 960px;
+        width: 100%;
+        background: #111827;
+        border-radius: 24px;
+        padding: 32px;
+        box-shadow: 0 20px 45px rgba(15, 23, 42, 0.4);
+      }
+      .prompt {
+        font-size: clamp(2rem, 4vw, 3.5rem);
+        font-weight: 700;
+        text-align: center;
+        margin: 0 0 24px;
+        line-height: 1.2;
+      }
+      .controls {
+        display: flex;
+        gap: 16px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      button {
+        background: #38bdf8;
+        border: none;
+        color: #0f172a;
+        padding: 14px 28px;
+        border-radius: 999px;
+        font-size: 1rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 0.2s ease, opacity 0.2s ease;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+        transform: none;
+      }
+      button:hover:not(:disabled) {
+        transform: translateY(-2px);
+      }
+      .status {
+        text-align: center;
+        margin-top: 20px;
+        color: #cbd5f5;
+      }
+      .saved {
+        margin-top: 28px;
+        background: #1f2937;
+        padding: 16px 20px;
+        border-radius: 16px;
+        font-size: 0.95rem;
+      }
+      .saved strong {
+        color: #38bdf8;
+      }
+      .download {
+        margin-top: 20px;
+        text-align: center;
+      }
+      .download a {
+        color: #7dd3fc;
+        text-decoration: none;
+        font-weight: 600;
+      }
+      .download a:hover {
+        text-decoration: underline;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1 class="prompt" id="promptText">{{ prompt }}</h1>
+      <div class="controls">
+        <button id="startBtn">Start recording</button>
+        <button id="stopBtn" disabled>Stop recording</button>
+      </div>
+      <p class="status" id="statusText">Ready when you are.</p>
+      <div class="saved" id="savedInfo" aria-live="polite"></div>
+      <div class="download">
+        <a href="{% url 'record:dataset_zip' %}">Download dataset zip</a>
+      </div>
+    </div>
+
+    <script>
+      const startBtn = document.getElementById("startBtn");
+      const stopBtn = document.getElementById("stopBtn");
+      const promptText = document.getElementById("promptText");
+      const statusText = document.getElementById("statusText");
+      const savedInfo = document.getElementById("savedInfo");
+
+      let mediaRecorder = null;
+      let chunks = [];
+      let currentPrompt = promptText.textContent.trim();
+  let currentStream = null;
+
+      function getCookie(name) {
+        const value = `; ${document.cookie}`;
+        const parts = value.split(`; ${name}=`);
+        if (parts.length === 2) return parts.pop().split(";").shift();
+        return "";
+      }
+
+      async function fetchNextPrompt() {
+        const response = await fetch("{% url 'record:next' %}");
+        if (!response.ok) {
+          statusText.textContent = "Could not load next prompt.";
+          return;
+        }
+        const payload = await response.json();
+        currentPrompt = payload.prompt;
+        promptText.textContent = currentPrompt;
+      }
+
+      async function startRecording() {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          currentStream = stream;
+          chunks = [];
+          mediaRecorder = new MediaRecorder(stream);
+          mediaRecorder.ondataavailable = (event) => {
+            if (event.data.size > 0) {
+              chunks.push(event.data);
+            }
+          };
+          mediaRecorder.onstop = handleStop;
+          mediaRecorder.start();
+          statusText.textContent = "Recording...";
+          startBtn.disabled = true;
+          stopBtn.disabled = false;
+        } catch (error) {
+          statusText.textContent = "Microphone access denied.";
+        }
+      }
+
+      async function handleStop() {
+        stopBtn.disabled = true;
+        statusText.textContent = "Saving recording...";
+        const blob = new Blob(chunks, { type: "audio/webm" });
+        if (currentStream) {
+          currentStream.getTracks().forEach((track) => track.stop());
+          currentStream = null;
+        }
+        const formData = new FormData();
+        formData.append("prompt", currentPrompt);
+        formData.append("audio", blob, "recording.webm");
+
+        const response = await fetch("{% url 'record:save' %}", {
+          method: "POST",
+          headers: { "X-CSRFToken": getCookie("csrftoken") },
+          body: formData,
+        });
+
+        if (!response.ok) {
+          statusText.textContent = "Saving failed. Please try again.";
+          startBtn.disabled = false;
+          return;
+        }
+
+        const payload = await response.json();
+        savedInfo.innerHTML = `Saved <strong>${currentPrompt}</strong> → ${payload.filename}`;
+        statusText.textContent = "Ready for the next prompt.";
+        startBtn.disabled = false;
+        await fetchNextPrompt();
+      }
+
+      startBtn.addEventListener("click", startRecording);
+      stopBtn.addEventListener("click", () => {
+        if (mediaRecorder) {
+          mediaRecorder.stop();
+        }
+      });
+    </script>
+  </body>
+</html>
