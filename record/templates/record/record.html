@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Audio Recording</title>
     <style>
+      * {
+        box-sizing: border-box;
+      }
       body {
         font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
         background: #0f172a;
@@ -24,12 +27,74 @@
         padding: 32px;
         box-shadow: 0 20px 45px rgba(15, 23, 42, 0.4);
       }
+      .prompt-source {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 24px;
+        margin-bottom: 28px;
+        border-bottom: 1px solid #263248;
+      }
+      .source-name {
+        color: #94a3b8;
+        font-size: 0.9rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .import-button {
+        flex: 0 0 auto;
+        background: transparent;
+        color: #7dd3fc;
+        border: 1px solid #38bdf8;
+        padding: 10px 18px;
+      }
+      .import-button:hover:not(:disabled) {
+        background: rgba(56, 189, 248, 0.1);
+      }
+      .file-input {
+        display: none;
+      }
       .prompt {
         font-size: clamp(2rem, 4vw, 3.5rem);
         font-weight: 700;
         text-align: center;
+        direction: rtl;
+        unicode-bidi: plaintext;
         margin: 0 0 24px;
         line-height: 1.2;
+      }
+      .progress-section {
+        margin: 0 auto 28px;
+        max-width: 760px;
+      }
+      .progress-copy {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 9px;
+        color: #94a3b8;
+        font-size: 0.9rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .progress-copy strong {
+        color: #e2e8f0;
+        font-weight: 600;
+      }
+      .progress-track {
+        height: 12px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: #202b40;
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+      }
+      .progress-fill {
+        width: 0;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #0ea5e9, #67e8f9);
+        transition: width 350ms ease;
       }
       .controls {
         display: flex;
@@ -55,6 +120,11 @@
       }
       button:hover:not(:disabled) {
         transform: translateY(-2px);
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid rgba(125, 211, 252, 0.55);
+        outline-offset: 3px;
       }
       .status {
         text-align: center;
@@ -83,33 +153,88 @@
       .download a:hover {
         text-decoration: underline;
       }
+      @media (max-width: 600px) {
+        body {
+          padding: 16px;
+        }
+        .card {
+          padding: 24px 18px;
+        }
+        .prompt-source {
+          align-items: stretch;
+          flex-direction: column;
+        }
+        .import-button {
+          width: 100%;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .progress-fill,
+        button {
+          transition: none;
+        }
+      }
     </style>
   </head>
   <body>
     <div class="card">
-      <h1 class="prompt" id="promptText">{{ prompt }}</h1>
+      {% csrf_token %}
+      <div class="prompt-source">
+        <span class="source-name" id="sourceName" title="{{ prompt_state.filename }}">
+          {{ prompt_state.filename }}
+        </span>
+        <input class="file-input" id="promptFile" type="file" accept=".txt,text/plain" />
+        <button class="import-button" id="importBtn" type="button">Import text file</button>
+      </div>
+      <h1 class="prompt" id="promptText" lang="fa" dir="rtl">{{ prompt }}</h1>
+      <div class="progress-section">
+        <div class="progress-copy">
+          <span><strong id="completedCount">{{ prompt_state.completed }}</strong> of <span id="totalCount">{{ prompt_state.total }}</span> recorded</span>
+          <span><strong id="remainingCount">{{ prompt_state.remaining }}</strong> remaining</span>
+        </div>
+        <div
+          class="progress-track"
+          id="progressTrack"
+          role="progressbar"
+          aria-label="Recording progress"
+          aria-valuemin="0"
+          aria-valuemax="{{ prompt_state.total }}"
+          aria-valuenow="{{ prompt_state.completed }}"
+        >
+          <div class="progress-fill" id="progressFill" style="width: {{ prompt_state.progress }}%"></div>
+        </div>
+      </div>
       <div class="controls">
-        <button id="startBtn">Start recording</button>
+        <button id="startBtn"{% if prompt_state.complete %} disabled{% endif %}>Start recording</button>
         <button id="stopBtn" disabled>Stop recording</button>
       </div>
-      <p class="status" id="statusText">Ready when you are.</p>
+      <p class="status" id="statusText">{% if prompt_state.complete %}All prompts completed.{% else %}Ready when you are.{% endif %}</p>
       <div class="saved" id="savedInfo" aria-live="polite"></div>
       <div class="download">
         <a href="{% url 'record:dataset_zip' %}">Download dataset zip</a>
       </div>
     </div>
 
+    {{ prompt_state|json_script:"initialPromptState" }}
     <script>
       const startBtn = document.getElementById("startBtn");
       const stopBtn = document.getElementById("stopBtn");
+      const importBtn = document.getElementById("importBtn");
+      const promptFile = document.getElementById("promptFile");
       const promptText = document.getElementById("promptText");
       const statusText = document.getElementById("statusText");
       const savedInfo = document.getElementById("savedInfo");
+      const sourceName = document.getElementById("sourceName");
+      const completedCount = document.getElementById("completedCount");
+      const totalCount = document.getElementById("totalCount");
+      const remainingCount = document.getElementById("remainingCount");
+      const progressTrack = document.getElementById("progressTrack");
+      const progressFill = document.getElementById("progressFill");
 
       let mediaRecorder = null;
       let chunks = [];
       let currentPrompt = promptText.textContent.trim();
-  let currentStream = null;
+      let currentStream = null;
 
       function getCookie(name) {
         const value = `; ${document.cookie}`;
@@ -118,15 +243,50 @@
         return "";
       }
 
-      async function fetchNextPrompt() {
-        const response = await fetch("{% url 'record:next' %}");
-        if (!response.ok) {
-          statusText.textContent = "Could not load next prompt.";
-          return;
+      function updatePromptState(state) {
+        currentPrompt = state.prompt;
+        promptText.textContent = state.complete ? "All prompts completed" : state.prompt;
+        completedCount.textContent = state.completed;
+        totalCount.textContent = state.total;
+        remainingCount.textContent = state.remaining;
+        progressFill.style.width = `${state.progress}%`;
+        progressTrack.setAttribute("aria-valuemax", state.total);
+        progressTrack.setAttribute("aria-valuenow", state.completed);
+        sourceName.textContent = state.filename;
+        sourceName.title = state.filename;
+        startBtn.disabled = state.complete;
+      }
+
+      async function importPromptFile() {
+        const file = promptFile.files[0];
+        if (!file) return;
+
+        importBtn.disabled = true;
+        statusText.textContent = "Importing prompt file...";
+        const formData = new FormData();
+        formData.append("prompt_file", file);
+
+        try {
+          const response = await fetch("{% url 'record:import_prompts' %}", {
+            method: "POST",
+            headers: { "X-CSRFToken": getCookie("csrftoken") },
+            body: formData,
+          });
+          const payload = await response.json();
+          if (!response.ok) {
+            statusText.textContent = payload.error || "Could not import the prompt file.";
+            return;
+          }
+
+          updatePromptState(payload);
+          savedInfo.textContent = "";
+          statusText.textContent = `Loaded ${payload.total} prompts. Ready when you are.`;
+        } catch (error) {
+          statusText.textContent = "Could not import the prompt file.";
+        } finally {
+          importBtn.disabled = false;
+          promptFile.value = "";
         }
-        const payload = await response.json();
-        currentPrompt = payload.prompt;
-        promptText.textContent = currentPrompt;
       }
 
       async function startRecording() {
@@ -145,8 +305,10 @@
           statusText.textContent = "Recording...";
           startBtn.disabled = true;
           stopBtn.disabled = false;
+          importBtn.disabled = true;
         } catch (error) {
           statusText.textContent = "Microphone access denied.";
+          importBtn.disabled = false;
         }
       }
 
@@ -162,31 +324,43 @@
         formData.append("prompt", currentPrompt);
         formData.append("audio", blob, "recording.webm");
 
-        const response = await fetch("{% url 'record:save' %}", {
-          method: "POST",
-          headers: { "X-CSRFToken": getCookie("csrftoken") },
-          body: formData,
-        });
+        try {
+          const response = await fetch("{% url 'record:save' %}", {
+            method: "POST",
+            headers: { "X-CSRFToken": getCookie("csrftoken") },
+            body: formData,
+          });
+          const payload = await response.json();
+          if (!response.ok) {
+            statusText.textContent = payload.error || "Saving failed. Please try again.";
+            startBtn.disabled = false;
+            return;
+          }
 
-        if (!response.ok) {
+          const recordedPrompt = currentPrompt;
+          savedInfo.textContent = `Saved: ${recordedPrompt} → ${payload.audio_filename}`;
+          updatePromptState(payload);
+          statusText.textContent = payload.complete
+            ? "All prompts completed."
+            : "Ready for the next prompt.";
+        } catch (error) {
           statusText.textContent = "Saving failed. Please try again.";
           startBtn.disabled = false;
-          return;
+        } finally {
+          importBtn.disabled = false;
         }
-
-        const payload = await response.json();
-        savedInfo.innerHTML = `Saved <strong>${currentPrompt}</strong> → ${payload.filename}`;
-        statusText.textContent = "Ready for the next prompt.";
-        startBtn.disabled = false;
-        await fetchNextPrompt();
       }
 
+      importBtn.addEventListener("click", () => promptFile.click());
+      promptFile.addEventListener("change", importPromptFile);
       startBtn.addEventListener("click", startRecording);
       stopBtn.addEventListener("click", () => {
         if (mediaRecorder) {
           mediaRecorder.stop();
         }
       });
+
+      updatePromptState(JSON.parse(document.getElementById("initialPromptState").textContent));
     </script>
   </body>
 </html>
