@@ -1,6 +1,6 @@
 # Audio Recording Dataset Helper
 
-This Django app serves a lightweight recording page for building speech datasets. It shows a short prompt (5–10 words), records audio in the browser, and appends the prompt + saved filename to a CSV file.
+This Django app serves a lightweight recording page for building speech datasets. It shows one prompt from the configured text file, records audio in the browser, and appends the prompt + saved filename to a CSV file.
 
 ## Quick start
 
@@ -16,7 +16,9 @@ python manage.py runserver
 
 ## Prompts and output
 
-- Prompts are loaded from `record/data/prompts.txt`.
+- Prompts are loaded from `record/data/prompts.txt`, one non-empty line per prompt.
+- A user can import a UTF-8 `.txt` prompt file from the recording page. Imported prompts and progress are kept in that browser session.
+- Prompts are presented in file order, and progress advances after each recording is saved successfully.
 - Recordings are saved under `media/recordings/`.
 - Metadata is appended to `record/data/recordings.csv` with columns: `prompt`, `audio_filename`.
 - Download everything as a single archive from `http://127.0.0.1:8000/dataset.zip`.
@@ -38,9 +40,10 @@ docker run --rm -p 8000:8000 \
 	audio-recording-app
 ```
 
-	Without those volumes, recordings and the CSV live inside the container at
-	`/app/media/recordings` and `/app/record/data/recordings.csv` and will be lost
-	when the container is removed.
+Database migrations run automatically when the container starts. The
+`record/data` volume also persists the SQLite session database used for imported
+prompts and progress. Without these volumes, recordings, metadata, and session
+progress will be lost when the container is removed.
 
 Multi-arch image example (amd64 + arm64):
 
@@ -52,4 +55,4 @@ docker buildx build --platform linux/amd64,linux/arm64 \
 ## Notes
 
 - The recording page uses the browser `MediaRecorder` API, so HTTPS is required outside localhost.
-- Update `record/data/prompts.txt` to use your own word list.
+- Update `record/data/prompts.txt` to use your own prompts, with one complete prompt per line.
