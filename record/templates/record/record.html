@@ -5,362 +5,620 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Audio Recording</title>
     <style>
-      * {
-        box-sizing: border-box;
+      :root {
+        --ink: #080d18;
+        --panel: #101827;
+        --line: #26334a;
+        --text: #f7fbff;
+        --muted: #91a0b8;
+        --cyan: #5ee7f7;
+        --blue: #2c9cff;
+        --coral: #ff6b6b;
+        --green: #66e3a4;
       }
+      * { box-sizing: border-box; }
       body {
-        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
-        background: #0f172a;
-        color: #f8fafc;
         min-height: 100vh;
         margin: 0;
+        padding: 32px;
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 32px;
+        background: radial-gradient(circle at 15% 10%, rgba(44, 156, 255, 0.12), transparent 28rem), var(--ink);
+        color: var(--text);
+        font-family: "Segoe UI", Tahoma, sans-serif;
       }
       .card {
-        max-width: 960px;
-        width: 100%;
-        background: #111827;
-        border-radius: 24px;
-        padding: 32px;
-        box-shadow: 0 20px 45px rgba(15, 23, 42, 0.4);
+        width: min(1040px, 100%);
+        padding: clamp(22px, 4vw, 42px);
+        overflow: hidden;
+        border: 1px solid rgba(94, 231, 247, 0.12);
+        border-radius: 28px;
+        background: rgba(16, 24, 39, 0.96);
+        box-shadow: 0 32px 90px rgba(0, 0, 0, 0.42);
       }
-      .prompt-source {
+      .prompt-source, .progress-copy, .signal-header, .controls, .navigation, .shortcut-list {
         display: flex;
         align-items: center;
+      }
+      .prompt-source {
         justify-content: space-between;
-        gap: 16px;
-        padding-bottom: 24px;
-        margin-bottom: 28px;
-        border-bottom: 1px solid #263248;
+        gap: 18px;
+        padding-bottom: 22px;
+        border-bottom: 1px solid var(--line);
       }
       .source-name {
-        color: #94a3b8;
-        font-size: 0.9rem;
+        min-width: 0;
         overflow: hidden;
+        color: var(--muted);
+        font-size: 0.88rem;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .import-button {
-        flex: 0 0 auto;
-        background: transparent;
-        color: #7dd3fc;
-        border: 1px solid #38bdf8;
-        padding: 10px 18px;
-      }
-      .import-button:hover:not(:disabled) {
-        background: rgba(56, 189, 248, 0.1);
-      }
-      .file-input {
-        display: none;
-      }
-      .prompt {
-        font-size: clamp(2rem, 4vw, 3.5rem);
+      button {
+        min-height: 46px;
+        padding: 11px 20px;
+        border: 0;
+        border-radius: 999px;
+        background: linear-gradient(135deg, var(--cyan), var(--blue));
+        color: #06101d;
+        font: inherit;
         font-weight: 700;
-        text-align: center;
-        direction: rtl;
-        unicode-bidi: plaintext;
-        margin: 0 0 24px;
-        line-height: 1.2;
+        cursor: pointer;
+        transition: transform 160ms ease, opacity 160ms ease, background 160ms ease;
       }
-      .progress-section {
-        margin: 0 auto 28px;
-        max-width: 760px;
+      button:hover:not(:disabled) { transform: translateY(-2px); }
+      button:disabled { cursor: not-allowed; opacity: 0.38; }
+      button[hidden], [hidden] { display: none !important; }
+      button.secondary {
+        border: 1px solid #34445f;
+        background: transparent;
+        color: #c7d2e4;
       }
+      button.secondary:hover:not(:disabled) { background: #18243a; }
+      button.danger {
+        border: 1px solid rgba(255, 107, 107, 0.7);
+        background: rgba(255, 107, 107, 0.1);
+        color: #ff9b9b;
+      }
+      button:focus-visible, a:focus-visible, audio:focus-visible {
+        outline: 3px solid rgba(94, 231, 247, 0.5);
+        outline-offset: 3px;
+      }
+      .import-button { flex: 0 0 auto; min-height: 40px; padding: 8px 17px; }
+      .file-input { display: none; }
+      .progress-section { margin: 24px 0 32px; }
       .progress-copy {
-        display: flex;
         justify-content: space-between;
         gap: 16px;
-        margin-bottom: 9px;
-        color: #94a3b8;
-        font-size: 0.9rem;
+        margin-bottom: 10px;
+        color: var(--muted);
+        font-size: 0.86rem;
         font-variant-numeric: tabular-nums;
       }
-      .progress-copy strong {
-        color: #e2e8f0;
-        font-weight: 600;
-      }
+      .progress-copy strong { color: var(--text); font-weight: 650; }
       .progress-track {
-        height: 12px;
+        height: 10px;
         overflow: hidden;
         border-radius: 999px;
         background: #202b40;
-        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
       }
       .progress-fill {
         width: 0;
         height: 100%;
         border-radius: inherit;
-        background: linear-gradient(90deg, #0ea5e9, #67e8f9);
+        background: linear-gradient(90deg, var(--blue), var(--cyan));
+        box-shadow: 0 0 18px rgba(94, 231, 247, 0.4);
         transition: width 350ms ease;
       }
-      .controls {
-        display: flex;
-        gap: 16px;
-        justify-content: center;
-        flex-wrap: wrap;
-      }
-      button {
-        background: #38bdf8;
-        border: none;
-        color: #0f172a;
-        padding: 14px 28px;
+      .prompt-meta { min-height: 24px; text-align: center; }
+      .prompt-status {
+        display: inline-flex;
+        padding: 5px 11px;
         border-radius: 999px;
-        font-size: 1rem;
-        font-weight: 600;
-        cursor: pointer;
-        transition: transform 0.2s ease, opacity 0.2s ease;
+        background: #1d293c;
+        color: var(--muted);
+        font-size: 0.75rem;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
       }
-      button:disabled {
-        opacity: 0.6;
-        cursor: not-allowed;
-        transform: none;
-      }
-      button:hover:not(:disabled) {
-        transform: translateY(-2px);
-      }
-      button:focus-visible,
-      a:focus-visible {
-        outline: 3px solid rgba(125, 211, 252, 0.55);
-        outline-offset: 3px;
-      }
-      .status {
+      .prompt-status.recorded { background: rgba(102, 227, 164, 0.1); color: var(--green); }
+      .prompt-status.skipped { background: rgba(255, 185, 90, 0.1); color: #ffc46b; }
+      .prompt {
+        min-height: 2.4em;
+        margin: 10px auto 30px;
+        display: grid;
+        place-items: center;
+        direction: rtl;
+        color: var(--text);
+        font-family: Tahoma, "Segoe UI", sans-serif;
+        font-size: clamp(1.8rem, 4vw, 3.4rem);
+        font-weight: 700;
+        line-height: 1.35;
         text-align: center;
-        margin-top: 20px;
-        color: #cbd5f5;
+        unicode-bidi: plaintext;
       }
+      .signal-monitor {
+        position: relative;
+        padding: 18px;
+        overflow: hidden;
+        border: 1px solid rgba(94, 231, 247, 0.17);
+        border-radius: 22px;
+        background:
+          linear-gradient(rgba(94, 231, 247, 0.035) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(94, 231, 247, 0.035) 1px, transparent 1px),
+          #0a1220;
+        background-size: 24px 24px;
+      }
+      .signal-monitor::after {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(90deg, transparent, rgba(94, 231, 247, 0.025), transparent);
+        content: "";
+      }
+      .signal-header { position: relative; z-index: 1; justify-content: space-between; gap: 12px; }
+      .signal-label {
+        color: var(--muted);
+        font: 700 0.72rem/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+        letter-spacing: 0.16em;
+      }
+      .signal-readout { display: flex; align-items: center; gap: 12px; }
+      .quality-badge { color: var(--muted); font-size: 0.78rem; }
+      .quality-badge.good { color: var(--green); }
+      .quality-badge.bad { color: #ff9b9b; }
+      .recording-dot { width: 8px; height: 8px; border-radius: 50%; background: #40506a; }
+      .recording .recording-dot {
+        background: var(--coral);
+        box-shadow: 0 0 0 7px rgba(255, 107, 107, 0.11);
+        animation: pulse 1.2s ease-in-out infinite;
+      }
+      .timer {
+        min-width: 72px;
+        color: var(--cyan);
+        font: 650 1rem/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+        text-align: right;
+      }
+      #waveform { position: relative; z-index: 1; width: 100%; height: 150px; display: block; }
+      .preview-panel { position: relative; z-index: 1; padding-top: 10px; }
+      .preview-panel audio { width: 100%; height: 42px; }
+      .quality-message { min-height: 22px; margin: 8px 0 0; color: var(--muted); font-size: 0.84rem; text-align: center; }
+      .quality-message.error { color: #ff9b9b; }
+      .controls { justify-content: center; gap: 12px; margin-top: 24px; flex-wrap: wrap; }
+      .navigation { justify-content: space-between; gap: 12px; margin-top: 18px; }
+      kbd {
+        margin-left: 7px;
+        padding: 2px 6px;
+        border: 1px solid rgba(255,255,255,0.18);
+        border-radius: 5px;
+        background: rgba(255,255,255,0.08);
+        color: inherit;
+        font: 600 0.7rem/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
+      }
+      .status { min-height: 24px; margin: 20px 0 0; color: #bdc9da; text-align: center; }
       .saved {
-        margin-top: 28px;
-        background: #1f2937;
-        padding: 16px 20px;
-        border-radius: 16px;
-        font-size: 0.95rem;
+        margin-top: 18px;
+        padding: 13px 17px;
+        border-radius: 14px;
+        background: #172236;
+        color: #aebbd0;
+        font-size: 0.84rem;
+        overflow-wrap: anywhere;
       }
-      .saved strong {
-        color: #38bdf8;
-      }
-      .download {
-        margin-top: 20px;
-        text-align: center;
-      }
-      .download a {
-        color: #7dd3fc;
-        text-decoration: none;
-        font-weight: 600;
-      }
-      .download a:hover {
-        text-decoration: underline;
-      }
-      @media (max-width: 600px) {
-        body {
-          padding: 16px;
-        }
-        .card {
-          padding: 24px 18px;
-        }
-        .prompt-source {
-          align-items: stretch;
-          flex-direction: column;
-        }
-        .import-button {
-          width: 100%;
-        }
+      .saved:empty { display: none; }
+      .footer-row { margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--line); }
+      .shortcut-list { justify-content: center; gap: 15px; flex-wrap: wrap; color: #6f809b; font-size: 0.76rem; }
+      .download { margin-top: 16px; text-align: center; }
+      .download a { color: var(--cyan); font-weight: 650; text-decoration: none; }
+      .download a:hover { text-decoration: underline; }
+      @keyframes pulse { 50% { opacity: 0.48; transform: scale(0.82); } }
+      @media (max-width: 650px) {
+        body { padding: 12px; align-items: flex-start; }
+        .card { padding: 20px 16px; border-radius: 20px; }
+        .prompt-source { align-items: stretch; flex-direction: column; }
+        .import-button { width: 100%; }
+        .progress-copy { align-items: flex-start; flex-direction: column; gap: 4px; }
+        .signal-label { font-size: 0.64rem; letter-spacing: 0.09em; white-space: nowrap; }
+        .signal-format { display: none; }
+        #waveform { height: 120px; }
+        .navigation button { flex: 1; padding-inline: 12px; }
       }
       @media (prefers-reduced-motion: reduce) {
-        .progress-fill,
-        button {
-          transition: none;
-        }
+        *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
       }
     </style>
   </head>
   <body>
-    <div class="card">
+    <main class="card">
       {% csrf_token %}
       <div class="prompt-source">
-        <span class="source-name" id="sourceName" title="{{ prompt_state.filename }}">
-          {{ prompt_state.filename }}
-        </span>
+        <span class="source-name" id="sourceName" title="{{ prompt_state.filename }}">{{ prompt_state.filename }}</span>
         <input class="file-input" id="promptFile" type="file" accept=".txt,text/plain" />
-        <button class="import-button" id="importBtn" type="button">Import text file</button>
+        <button class="secondary import-button" id="importBtn" type="button">Import text file</button>
       </div>
-      <h1 class="prompt" id="promptText" lang="fa" dir="rtl">{{ prompt }}</h1>
-      <div class="progress-section">
+      <section class="progress-section" aria-label="Prompt progress">
         <div class="progress-copy">
-          <span><strong id="completedCount">{{ prompt_state.completed }}</strong> of <span id="totalCount">{{ prompt_state.total }}</span> recorded</span>
-          <span><strong id="remainingCount">{{ prompt_state.remaining }}</strong> remaining</span>
+          <span>Sentence <strong id="currentNumber">{{ prompt_state.current_number }}</strong> of <strong id="totalCount">{{ prompt_state.total }}</strong></span>
+          <span><strong id="completedCount">{{ prompt_state.completed }}</strong> recorded · <strong id="skippedCount">{{ prompt_state.skipped }}</strong> skipped · <strong id="remainingCount">{{ prompt_state.remaining }}</strong> remaining</span>
         </div>
-        <div
-          class="progress-track"
-          id="progressTrack"
-          role="progressbar"
-          aria-label="Recording progress"
-          aria-valuemin="0"
-          aria-valuemax="{{ prompt_state.total }}"
-          aria-valuenow="{{ prompt_state.completed }}"
-        >
+        <div class="progress-track" id="progressTrack" role="progressbar" aria-label="Recording progress" aria-valuemin="0" aria-valuemax="{{ prompt_state.total }}" aria-valuenow="{{ prompt_state.completed }}">
           <div class="progress-fill" id="progressFill" style="width: {{ prompt_state.progress }}%"></div>
         </div>
-      </div>
+      </section>
+      <div class="prompt-meta"><span class="prompt-status" id="promptStatus">Pending</span></div>
+      <h1 class="prompt" id="promptText" lang="fa" dir="rtl">{{ prompt }}</h1>
+      <section class="signal-monitor" id="signalMonitor" aria-label="Audio signal monitor">
+        <div class="signal-header">
+          <span class="signal-label">SIGNAL MONITOR <span class="signal-format">· 16 KHZ MONO</span></span>
+          <div class="signal-readout">
+            <span class="quality-badge" id="qualityBadge">READY</span>
+            <span class="recording-dot" aria-hidden="true"></span>
+            <time class="timer" id="recordingTimer">00:00.0</time>
+          </div>
+        </div>
+        <canvas id="waveform" aria-label="Audio waveform"></canvas>
+        <div class="preview-panel" id="previewPanel" hidden><audio id="previewAudio" controls preload="metadata"></audio></div>
+        <p class="quality-message" id="qualityMessage">Your waveform will appear here while recording.</p>
+      </section>
       <div class="controls">
-        <button id="startBtn"{% if prompt_state.complete %} disabled{% endif %}>Start recording</button>
-        <button id="stopBtn" disabled>Stop recording</button>
+        <button id="startBtn" type="button">Start recording <kbd>Space</kbd></button>
+        <button class="danger" id="stopBtn" type="button" hidden>Stop recording <kbd>Space</kbd></button>
+        <button id="saveBtn" type="button" hidden>Save recording <kbd>Enter</kbd></button>
+        <button class="secondary" id="rerecordBtn" type="button" hidden>Re-record <kbd>R</kbd></button>
       </div>
-      <p class="status" id="statusText">{% if prompt_state.complete %}All prompts completed.{% else %}Ready when you are.{% endif %}</p>
+      <div class="navigation">
+        <button class="secondary" id="previousBtn" type="button">Previous <kbd>P</kbd></button>
+        <button class="secondary" id="skipBtn" type="button">Skip prompt <kbd>S</kbd></button>
+      </div>
+      <p class="status" id="statusText" aria-live="polite">Ready when you are.</p>
       <div class="saved" id="savedInfo" aria-live="polite"></div>
-      <div class="download">
-        <a href="{% url 'record:dataset_zip' %}">Download dataset zip</a>
-      </div>
-    </div>
-
+      <footer class="footer-row">
+        <div class="shortcut-list" aria-label="Keyboard shortcuts">
+          <span><kbd>Space</kbd> start / stop</span><span><kbd>Enter</kbd> save</span><span><kbd>R</kbd> re-record</span><span><kbd>P</kbd> previous</span><span><kbd>S</kbd> skip</span>
+        </div>
+        <div class="download"><a href="{% url 'record:dataset_zip' %}">Download dataset zip</a></div>
+      </footer>
+    </main>
     {{ prompt_state|json_script:"initialPromptState" }}
     <script>
-      const startBtn = document.getElementById("startBtn");
-      const stopBtn = document.getElementById("stopBtn");
-      const importBtn = document.getElementById("importBtn");
-      const promptFile = document.getElementById("promptFile");
-      const promptText = document.getElementById("promptText");
-      const statusText = document.getElementById("statusText");
-      const savedInfo = document.getElementById("savedInfo");
-      const sourceName = document.getElementById("sourceName");
-      const completedCount = document.getElementById("completedCount");
-      const totalCount = document.getElementById("totalCount");
-      const remainingCount = document.getElementById("remainingCount");
-      const progressTrack = document.getElementById("progressTrack");
-      const progressFill = document.getElementById("progressFill");
-
+      const MIN_RECORDING_SECONDS = 0.7;
+      const SILENCE_RMS_THRESHOLD = 0.002;
+      const SILENCE_PEAK_THRESHOLD = 0.015;
+      const TARGET_SAMPLE_RATE = 16000;
+      const elements = {
+        start: document.getElementById("startBtn"), stop: document.getElementById("stopBtn"),
+        save: document.getElementById("saveBtn"), rerecord: document.getElementById("rerecordBtn"),
+        previous: document.getElementById("previousBtn"), skip: document.getElementById("skipBtn"),
+        import: document.getElementById("importBtn"), file: document.getElementById("promptFile"),
+        prompt: document.getElementById("promptText"), promptStatus: document.getElementById("promptStatus"),
+        status: document.getElementById("statusText"), saved: document.getElementById("savedInfo"),
+        source: document.getElementById("sourceName"), current: document.getElementById("currentNumber"),
+        completed: document.getElementById("completedCount"), skipped: document.getElementById("skippedCount"),
+        remaining: document.getElementById("remainingCount"), total: document.getElementById("totalCount"),
+        progressTrack: document.getElementById("progressTrack"), progressFill: document.getElementById("progressFill"),
+        signalMonitor: document.getElementById("signalMonitor"), qualityBadge: document.getElementById("qualityBadge"),
+        qualityMessage: document.getElementById("qualityMessage"), timer: document.getElementById("recordingTimer"),
+        canvas: document.getElementById("waveform"), previewPanel: document.getElementById("previewPanel"),
+        previewAudio: document.getElementById("previewAudio"),
+      };
+      let promptState = JSON.parse(document.getElementById("initialPromptState").textContent);
+      let currentPrompt = promptState.prompt;
+      let phase = "ready";
       let mediaRecorder = null;
-      let chunks = [];
-      let currentPrompt = promptText.textContent.trim();
       let currentStream = null;
+      let liveAudioContext = null;
+      let analyser = null;
+      let recordingChunks = [];
+      let recordingStartedAt = 0;
+      let animationFrame = null;
+      let wavBlob = null;
+      let previewUrl = null;
+      let previewValid = false;
+      let previewBuffer = null;
 
       function getCookie(name) {
         const value = `; ${document.cookie}`;
         const parts = value.split(`; ${name}=`);
-        if (parts.length === 2) return parts.pop().split(";").shift();
-        return "";
+        return parts.length === 2 ? parts.pop().split(";").shift() : "";
       }
-
+      function formatTime(seconds) {
+        const minutes = Math.floor(seconds / 60).toString().padStart(2, "0");
+        const remainder = (seconds % 60).toFixed(1).padStart(4, "0");
+        return `${minutes}:${remainder}`;
+      }
+      function resizeCanvas() {
+        const ratio = window.devicePixelRatio || 1;
+        const rect = elements.canvas.getBoundingClientRect();
+        elements.canvas.width = Math.max(1, Math.floor(rect.width * ratio));
+        elements.canvas.height = Math.max(1, Math.floor(rect.height * ratio));
+        previewBuffer ? drawBufferWave(previewBuffer) : drawIdleWave();
+      }
+      function canvasContext() {
+        const context = elements.canvas.getContext("2d");
+        context.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0);
+        return context;
+      }
+      function clearCanvas(context) {
+        const rect = elements.canvas.getBoundingClientRect();
+        context.clearRect(0, 0, rect.width, rect.height);
+        return rect;
+      }
+      function drawIdleWave() {
+        if (phase === "recording" || (wavBlob && (phase === "preview" || phase === "invalid"))) return;
+        const context = canvasContext();
+        const rect = clearCanvas(context);
+        const middle = rect.height / 2;
+        const gradient = context.createLinearGradient(0, 0, rect.width, 0);
+        gradient.addColorStop(0, "rgba(94,231,247,0.08)");
+        gradient.addColorStop(0.5, "rgba(94,231,247,0.55)");
+        gradient.addColorStop(1, "rgba(94,231,247,0.08)");
+        context.strokeStyle = gradient;
+        context.lineWidth = 2;
+        context.beginPath();
+        for (let x = 0; x <= rect.width; x += 3) {
+          const envelope = Math.sin((x / rect.width) * Math.PI);
+          const y = middle + Math.sin(x * 0.075) * 3 * envelope;
+          x === 0 ? context.moveTo(x, y) : context.lineTo(x, y);
+        }
+        context.stroke();
+      }
+      function drawLiveWave() {
+        if (phase !== "recording" || !analyser) return;
+        const values = new Uint8Array(analyser.fftSize);
+        analyser.getByteTimeDomainData(values);
+        const context = canvasContext();
+        const rect = clearCanvas(context);
+        const gradient = context.createLinearGradient(0, 0, rect.width, 0);
+        gradient.addColorStop(0, "#2c9cff"); gradient.addColorStop(0.5, "#7ff4ff"); gradient.addColorStop(1, "#2c9cff");
+        context.lineWidth = 2.5; context.strokeStyle = gradient; context.shadowBlur = 16; context.shadowColor = "rgba(94,231,247,0.7)";
+        context.beginPath();
+        for (let i = 0; i < values.length; i += 1) {
+          const x = (i / (values.length - 1)) * rect.width;
+          const y = (values[i] / 255) * rect.height;
+          i === 0 ? context.moveTo(x, y) : context.lineTo(x, y);
+        }
+        context.stroke();
+        elements.timer.textContent = formatTime((performance.now() - recordingStartedAt) / 1000);
+        animationFrame = requestAnimationFrame(drawLiveWave);
+      }
+      function drawBufferWave(buffer) {
+        const context = canvasContext();
+        const rect = clearCanvas(context);
+        const samples = buffer.getChannelData(0);
+        const bars = Math.max(48, Math.floor(rect.width / 7));
+        const block = Math.max(1, Math.floor(samples.length / bars));
+        const gap = 3;
+        const barWidth = Math.max(2, rect.width / bars - gap);
+        const gradient = context.createLinearGradient(0, 0, 0, rect.height);
+        gradient.addColorStop(0, "#7ff4ff"); gradient.addColorStop(0.5, "#2c9cff"); gradient.addColorStop(1, "#7ff4ff");
+        context.fillStyle = gradient; context.shadowBlur = 10; context.shadowColor = "rgba(44,156,255,0.45)";
+        context.beginPath();
+        for (let bar = 0; bar < bars; bar += 1) {
+          let peak = 0;
+          const start = bar * block;
+          const end = Math.min(start + block, samples.length);
+          for (let index = start; index < end; index += 1) peak = Math.max(peak, Math.abs(samples[index]));
+          const height = Math.max(3, peak * rect.height * 0.86);
+          const x = bar * (rect.width / bars);
+          context.roundRect(x, (rect.height - height) / 2, barWidth, height, barWidth / 2);
+        }
+        context.fill();
+      }
+      function setPhase(nextPhase) {
+        phase = nextPhase;
+        const busy = phase === "recording" || phase === "saving" || phase === "loading";
+        elements.start.hidden = phase !== "ready";
+        elements.stop.hidden = phase !== "recording";
+        elements.stop.disabled = phase !== "recording";
+        elements.save.hidden = phase !== "preview" && phase !== "invalid";
+        elements.save.disabled = phase !== "preview" || !previewValid;
+        elements.rerecord.hidden = phase !== "preview" && phase !== "invalid";
+        elements.previewPanel.hidden = phase !== "preview" && phase !== "invalid";
+        elements.previous.disabled = busy || !promptState.previous_available;
+        elements.skip.disabled = busy || promptState.complete;
+        elements.import.disabled = busy;
+        elements.signalMonitor.classList.toggle("recording", phase === "recording");
+        if (phase === "complete") elements.start.hidden = true;
+      }
       function updatePromptState(state) {
+        promptState = state;
         currentPrompt = state.prompt;
-        promptText.textContent = state.complete ? "All prompts completed" : state.prompt;
-        completedCount.textContent = state.completed;
-        totalCount.textContent = state.total;
-        remainingCount.textContent = state.remaining;
-        progressFill.style.width = `${state.progress}%`;
-        progressTrack.setAttribute("aria-valuemax", state.total);
-        progressTrack.setAttribute("aria-valuenow", state.completed);
-        sourceName.textContent = state.filename;
-        sourceName.title = state.filename;
-        startBtn.disabled = state.complete;
+        elements.prompt.textContent = state.complete ? "All prompts processed" : state.prompt;
+        elements.current.textContent = state.current_number;
+        elements.completed.textContent = state.completed;
+        elements.skipped.textContent = state.skipped;
+        elements.remaining.textContent = state.remaining;
+        elements.total.textContent = state.total;
+        elements.progressFill.style.width = `${state.progress}%`;
+        elements.progressTrack.setAttribute("aria-valuemax", state.total);
+        elements.progressTrack.setAttribute("aria-valuenow", state.total - state.remaining);
+        elements.source.textContent = state.filename;
+        elements.source.title = state.filename;
+        elements.promptStatus.textContent = state.prompt_status;
+        elements.promptStatus.className = `prompt-status ${state.prompt_status}`;
+        setPhase(state.complete ? "complete" : "ready");
       }
-
-      async function importPromptFile() {
-        const file = promptFile.files[0];
-        if (!file) return;
-
-        importBtn.disabled = true;
-        statusText.textContent = "Importing prompt file...";
-        const formData = new FormData();
-        formData.append("prompt_file", file);
-
-        try {
-          const response = await fetch("{% url 'record:import_prompts' %}", {
-            method: "POST",
-            headers: { "X-CSRFToken": getCookie("csrftoken") },
-            body: formData,
-          });
-          const payload = await response.json();
-          if (!response.ok) {
-            statusText.textContent = payload.error || "Could not import the prompt file.";
-            return;
-          }
-
-          updatePromptState(payload);
-          savedInfo.textContent = "";
-          statusText.textContent = `Loaded ${payload.total} prompts. Ready when you are.`;
-        } catch (error) {
-          statusText.textContent = "Could not import the prompt file.";
-        } finally {
-          importBtn.disabled = false;
-          promptFile.value = "";
-        }
+      async function discardCapture() {
+        if (animationFrame) cancelAnimationFrame(animationFrame);
+        animationFrame = null;
+        if (currentStream) currentStream.getTracks().forEach((track) => track.stop());
+        currentStream = null;
+        if (liveAudioContext && liveAudioContext.state !== "closed") await liveAudioContext.close();
+        liveAudioContext = null; analyser = null;
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+        elements.previewAudio.removeAttribute("src"); elements.previewAudio.load();
+        wavBlob = null; previewValid = false;
+        previewBuffer = null;
+        elements.timer.textContent = "00:00.0";
+        elements.qualityBadge.textContent = "READY"; elements.qualityBadge.className = "quality-badge";
+        elements.qualityMessage.textContent = "Your waveform will appear here while recording.";
+        elements.qualityMessage.className = "quality-message";
+        drawIdleWave();
       }
-
+      function supportedRecordingOptions() {
+        const types = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/webm"];
+        const mimeType = types.find((type) => MediaRecorder.isTypeSupported(type));
+        return mimeType ? { mimeType } : undefined;
+      }
       async function startRecording() {
+        if (promptState.complete || phase === "recording" || phase === "saving") return;
+        await discardCapture();
         try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          currentStream = stream;
-          chunks = [];
-          mediaRecorder = new MediaRecorder(stream);
-          mediaRecorder.ondataavailable = (event) => {
-            if (event.data.size > 0) {
-              chunks.push(event.data);
-            }
-          };
-          mediaRecorder.onstop = handleStop;
+          currentStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          liveAudioContext = new AudioContextClass();
+          const source = liveAudioContext.createMediaStreamSource(currentStream);
+          analyser = liveAudioContext.createAnalyser();
+          analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0.72; source.connect(analyser);
+          recordingChunks = [];
+          mediaRecorder = new MediaRecorder(currentStream, supportedRecordingOptions());
+          mediaRecorder.addEventListener("dataavailable", (event) => { if (event.data.size) recordingChunks.push(event.data); });
+          mediaRecorder.addEventListener("stop", preparePreview, { once: true });
           mediaRecorder.start();
-          statusText.textContent = "Recording...";
-          startBtn.disabled = true;
-          stopBtn.disabled = false;
-          importBtn.disabled = true;
+          recordingStartedAt = performance.now();
+          elements.qualityBadge.textContent = "RECORDING";
+          elements.qualityMessage.textContent = "Speak clearly and keep a steady distance from the microphone.";
+          elements.status.textContent = "Recording...";
+          setPhase("recording");
+          drawLiveWave();
         } catch (error) {
-          statusText.textContent = "Microphone access denied.";
-          importBtn.disabled = false;
+          await discardCapture(); setPhase("ready");
+          elements.status.textContent = "Microphone access was denied or is unavailable.";
         }
       }
-
-      async function handleStop() {
-        stopBtn.disabled = true;
-        statusText.textContent = "Saving recording...";
-        const blob = new Blob(chunks, { type: "audio/webm" });
-        if (currentStream) {
-          currentStream.getTracks().forEach((track) => track.stop());
-          currentStream = null;
+      function stopRecording() {
+        if (phase === "recording" && mediaRecorder && mediaRecorder.state !== "inactive") {
+          mediaRecorder.stop(); elements.stop.disabled = true; elements.status.textContent = "Preparing 16 kHz preview...";
         }
-        const formData = new FormData();
-        formData.append("prompt", currentPrompt);
-        formData.append("audio", blob, "recording.webm");
-
+      }
+      async function resampleTo16k(audioBuffer) {
+        if (audioBuffer.sampleRate === TARGET_SAMPLE_RATE && audioBuffer.numberOfChannels === 1) return audioBuffer;
+        const frameCount = Math.ceil(audioBuffer.duration * TARGET_SAMPLE_RATE);
+        const offline = new OfflineAudioContext(1, frameCount, TARGET_SAMPLE_RATE);
+        const source = offline.createBufferSource(); source.buffer = audioBuffer; source.connect(offline.destination); source.start(0);
+        return offline.startRendering();
+      }
+      function encodeWav(buffer) {
+        const samples = buffer.getChannelData(0);
+        const output = new ArrayBuffer(44 + samples.length * 2);
+        const view = new DataView(output);
+        const writeText = (offset, text) => { for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i)); };
+        writeText(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); writeText(8, "WAVE"); writeText(12, "fmt ");
+        view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+        view.setUint32(24, TARGET_SAMPLE_RATE, true); view.setUint32(28, TARGET_SAMPLE_RATE * 2, true);
+        view.setUint16(32, 2, true); view.setUint16(34, 16, true); writeText(36, "data"); view.setUint32(40, samples.length * 2, true);
+        for (let i = 0; i < samples.length; i += 1) {
+          const sample = Math.max(-1, Math.min(1, samples[i]));
+          view.setInt16(44 + i * 2, sample < 0 ? sample * 32768 : sample * 32767, true);
+        }
+        return new Blob([output], { type: "audio/wav" });
+      }
+      function audioQuality(buffer) {
+        const samples = buffer.getChannelData(0);
+        let squareSum = 0; let peak = 0;
+        for (let i = 0; i < samples.length; i += 1) { squareSum += samples[i] * samples[i]; peak = Math.max(peak, Math.abs(samples[i])); }
+        return { rms: Math.sqrt(squareSum / Math.max(1, samples.length)), peak };
+      }
+      async function preparePreview() {
+        if (animationFrame) cancelAnimationFrame(animationFrame);
+        animationFrame = null;
+        if (currentStream) currentStream.getTracks().forEach((track) => track.stop());
+        currentStream = null;
+        if (liveAudioContext && liveAudioContext.state !== "closed") await liveAudioContext.close();
+        liveAudioContext = null; analyser = null;
         try {
-          const response = await fetch("{% url 'record:save' %}", {
-            method: "POST",
-            headers: { "X-CSRFToken": getCookie("csrftoken") },
-            body: formData,
-          });
-          const payload = await response.json();
-          if (!response.ok) {
-            statusText.textContent = payload.error || "Saving failed. Please try again.";
-            startBtn.disabled = false;
-            return;
-          }
-
-          const recordedPrompt = currentPrompt;
-          savedInfo.textContent = `Saved: ${recordedPrompt} → ${payload.audio_filename}`;
-          updatePromptState(payload);
-          statusText.textContent = payload.complete
-            ? "All prompts completed."
-            : "Ready for the next prompt.";
+          const encodedBlob = new Blob(recordingChunks, { type: mediaRecorder.mimeType });
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          const decodeContext = new AudioContextClass();
+          const decoded = await decodeContext.decodeAudioData(await encodedBlob.arrayBuffer());
+          const resampled = await resampleTo16k(decoded);
+          await decodeContext.close();
+          previewBuffer = resampled;
+          wavBlob = encodeWav(resampled);
+          previewUrl = URL.createObjectURL(wavBlob);
+          elements.previewAudio.src = previewUrl;
+          elements.timer.textContent = formatTime(resampled.duration);
+          drawBufferWave(resampled);
+          const quality = audioQuality(resampled);
+          const tooShort = resampled.duration < MIN_RECORDING_SECONDS;
+          const silent = quality.rms < SILENCE_RMS_THRESHOLD && quality.peak < SILENCE_PEAK_THRESHOLD;
+          previewValid = !tooShort && !silent;
+          if (tooShort) elements.qualityMessage.textContent = `Too short — record at least ${MIN_RECORDING_SECONDS.toFixed(1)} seconds.`;
+          else if (silent) elements.qualityMessage.textContent = "No clear voice detected — check the microphone and record again.";
+          else elements.qualityMessage.textContent = "Quality check passed. Listen once, then save or re-record.";
+          elements.qualityMessage.className = `quality-message${previewValid ? "" : " error"}`;
+          elements.qualityBadge.textContent = previewValid ? "READY TO SAVE" : "RE-RECORD";
+          elements.qualityBadge.className = `quality-badge ${previewValid ? "good" : "bad"}`;
+          elements.status.textContent = previewValid ? "Preview your recording before saving." : "This take cannot be saved.";
+          setPhase(previewValid ? "preview" : "invalid");
         } catch (error) {
-          statusText.textContent = "Saving failed. Please try again.";
-          startBtn.disabled = false;
-        } finally {
-          importBtn.disabled = false;
+          await discardCapture(); setPhase("ready");
+          elements.status.textContent = "The browser could not prepare this recording. Please try again.";
         }
       }
-
-      importBtn.addEventListener("click", () => promptFile.click());
-      promptFile.addEventListener("change", importPromptFile);
-      startBtn.addEventListener("click", startRecording);
-      stopBtn.addEventListener("click", () => {
-        if (mediaRecorder) {
-          mediaRecorder.stop();
+      async function savePreview() {
+        if (!previewValid || !wavBlob || phase !== "preview") return;
+        setPhase("saving"); elements.status.textContent = "Saving WAV recording...";
+        const recordedPrompt = currentPrompt;
+        const formData = new FormData(); formData.append("prompt", recordedPrompt); formData.append("audio", wavBlob, "recording.wav");
+        try {
+          const response = await fetch("{% url 'record:save' %}", { method: "POST", headers: { "X-CSRFToken": getCookie("csrftoken") }, body: formData });
+          const payload = await response.json();
+          if (!response.ok) { setPhase("preview"); elements.status.textContent = payload.error || "Saving failed. Please try again."; return; }
+          elements.saved.textContent = `Saved: ${recordedPrompt} → ${payload.audio_filename}`;
+          await discardCapture(); updatePromptState(payload);
+          elements.status.textContent = payload.complete ? "All prompts processed." : "Ready for the next prompt.";
+        } catch (error) {
+          setPhase("preview"); elements.status.textContent = "Saving failed. Check the connection and try again.";
         }
+      }
+      async function navigatePrompts(url, pendingMessage) {
+        if (["recording", "saving", "loading"].includes(phase)) return;
+        await discardCapture(); setPhase("loading"); elements.status.textContent = pendingMessage;
+        try {
+          const response = await fetch(url, { method: "POST", headers: { "X-CSRFToken": getCookie("csrftoken") } });
+          const payload = await response.json();
+          if (!response.ok) throw new Error(payload.error || "Navigation failed.");
+          updatePromptState(payload); elements.status.textContent = payload.complete ? "All prompts processed." : "Ready when you are.";
+        } catch (error) {
+          setPhase(promptState.complete ? "complete" : "ready"); elements.status.textContent = error.message;
+        }
+      }
+      async function importPromptFile() {
+        const file = elements.file.files[0];
+        if (!file) return;
+        await discardCapture(); setPhase("loading"); elements.status.textContent = "Importing prompt file...";
+        const formData = new FormData(); formData.append("prompt_file", file);
+        try {
+          const response = await fetch("{% url 'record:import_prompts' %}", { method: "POST", headers: { "X-CSRFToken": getCookie("csrftoken") }, body: formData });
+          const payload = await response.json();
+          if (!response.ok) throw new Error(payload.error || "Could not import the prompt file.");
+          elements.saved.textContent = ""; updatePromptState(payload); elements.status.textContent = `Loaded ${payload.total} prompts in file order.`;
+        } catch (error) {
+          setPhase(promptState.complete ? "complete" : "ready"); elements.status.textContent = error.message;
+        } finally { elements.file.value = ""; }
+      }
+      elements.import.addEventListener("click", () => elements.file.click());
+      elements.file.addEventListener("change", importPromptFile);
+      elements.start.addEventListener("click", startRecording);
+      elements.stop.addEventListener("click", stopRecording);
+      elements.save.addEventListener("click", savePreview);
+      elements.rerecord.addEventListener("click", startRecording);
+      elements.previous.addEventListener("click", () => navigatePrompts("{% url 'record:previous_prompt' %}", "Loading previous prompt..."));
+      elements.skip.addEventListener("click", () => navigatePrompts("{% url 'record:skip_prompt' %}", "Skipping prompt..."));
+      document.addEventListener("keydown", (event) => {
+        if (event.repeat || event.target.closest("input, textarea, audio, button")) return;
+        if (event.code === "Space") { event.preventDefault(); phase === "recording" ? stopRecording() : phase === "ready" && startRecording(); }
+        else if (event.key === "Enter" && phase === "preview") { event.preventDefault(); savePreview(); }
+        else if (event.key.toLowerCase() === "r" && (phase === "preview" || phase === "invalid")) { event.preventDefault(); startRecording(); }
+        else if (event.key.toLowerCase() === "p" && !elements.previous.disabled) { event.preventDefault(); elements.previous.click(); }
+        else if (event.key.toLowerCase() === "s" && !elements.skip.disabled) { event.preventDefault(); elements.skip.click(); }
       });
-
-      updatePromptState(JSON.parse(document.getElementById("initialPromptState").textContent));
+      window.addEventListener("resize", resizeCanvas);
+      updatePromptState(promptState);
+      resizeCanvas();
     </script>
   </body>
 </html>
