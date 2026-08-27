@@ -2,6 +2,20 @@
 
 This Django app serves a lightweight recording page for building speech datasets. It shows one prompt from the configured text file, records audio in the browser, and appends the prompt + saved filename to a CSV file.
 
+## Screenshots
+
+### Recorder
+
+The recording workspace includes ordered prompts, progress tracking, a live waveform, audio quality checks, preview, and keyboard shortcuts.
+
+![Audio recording workspace](docs/screenshots/recorder.png)
+
+### Recording library
+
+The dataset catalog provides playback, search, quality metadata, downloads, re-recording, and single or multi-select deletion.
+
+![Recording library](docs/screenshots/recording-library.png)
+
 ## Quick start
 
 1. Install dependencies (see `requirements.txt`).
