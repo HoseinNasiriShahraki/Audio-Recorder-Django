@@ -54,7 +54,8 @@ class RecordViewsTests(TestCase):
             response = self.client.get(reverse("record:page"))
         self.assertContains(response, "alpha beta")
         self.assertContains(response, 'id="promptText" lang="fa" dir="rtl"')
-        self.assertContains(response, "Import text file")
+        self.assertContains(response, "Import TXT / CSV")
+        self.assertContains(response, 'id="csvPreviewPanel"')
         self.assertContains(response, 'role="progressbar"')
         self.assertContains(response, 'id="waveform"')
         self.assertContains(response, "Re-record")
@@ -105,6 +106,52 @@ class RecordViewsTests(TestCase):
         self.assertEqual(payload["remaining"], 0)
         self.assertTrue(payload["complete"])
 
+    def test_prompt_identity_uses_server_text_and_stale_identity_resyncs(self):
+        csv_path = self.temp_dir / "recordings.csv"
+        recordings_dir = self.temp_dir / "recordings"
+        first_state = self.import_prompts("canonical prompt\n").json()
+
+        with patch("record.views.CSV_PATH", csv_path), patch(
+            "record.views.RECORDINGS_DIR", recordings_dir
+        ):
+            save_response = self.client.post(
+                reverse("record:save"),
+                {
+                    "prompt": "browser text changed unexpectedly",
+                    "prompt_index": first_state["index"],
+                    "prompt_set_id": first_state["prompt_set_id"],
+                    "audio": SimpleUploadedFile(
+                        "valid.wav", self.make_wav(), content_type="audio/wav"
+                    ),
+                },
+            )
+
+        self.assertEqual(save_response.status_code, 200)
+        with csv_path.open("r", encoding="utf-8") as csv_file:
+            rows = list(csv.reader(csv_file))
+        self.assertEqual(rows[1][0], "canonical prompt")
+
+        current_state = self.import_prompts("new prompt set\n").json()
+        stale_response = self.client.post(
+            reverse("record:save"),
+            {
+                "prompt": "canonical prompt",
+                "prompt_index": first_state["index"],
+                "prompt_set_id": first_state["prompt_set_id"],
+                "audio": SimpleUploadedFile(
+                    "stale.wav", self.make_wav(), content_type="audio/wav"
+                ),
+            },
+        )
+
+        self.assertEqual(stale_response.status_code, 409)
+        conflict = stale_response.json()
+        self.assertEqual(conflict["prompt_state"]["prompt"], "new prompt set")
+        self.assertEqual(
+            conflict["prompt_state"]["prompt_set_id"],
+            current_state["prompt_set_id"],
+        )
+
     def test_imported_prompts_keep_file_order(self):
         prompt_file = SimpleUploadedFile(
             "prompts.txt",
@@ -125,6 +172,57 @@ class RecordViewsTests(TestCase):
 
         current_response = self.client.get(reverse("record:next"))
         self.assertEqual(current_response.json()["prompt"], "first prompt, complete")
+
+    def test_csv_import_previews_columns_then_uses_selected_column(self):
+        csv_file = SimpleUploadedFile(
+            "dataset.csv",
+            "id,text,speaker\n1,\"hello, world\",a\n2,second prompt,b\n".encode("utf-8"),
+            content_type="text/csv",
+        )
+
+        preview_response = self.client.post(
+            reverse("record:import_prompts"), {"prompt_file": csv_file}
+        )
+
+        self.assertEqual(preview_response.status_code, 200)
+        preview = preview_response.json()
+        self.assertTrue(preview["requires_column_selection"])
+        self.assertEqual(preview["columns"], ["id", "text", "speaker"])
+        self.assertEqual(preview["row_count"], 2)
+        self.assertEqual(preview["preview_rows"][0][1], "hello, world")
+
+        selection_response = self.client.post(
+            reverse("record:select_csv_prompt_column"), {"column_index": 1}
+        )
+
+        self.assertEqual(selection_response.status_code, 200)
+        selected = selection_response.json()
+        self.assertEqual(selected["prompt"], "hello, world")
+        self.assertEqual(selected["total"], 2)
+        self.assertEqual(selected["filename"], "dataset.csv · text")
+
+        self.client.post(reverse("record:skip_prompt"))
+        self.assertEqual(
+            self.client.get(reverse("record:next")).json()["prompt"],
+            "second prompt",
+        )
+
+    def test_csv_import_rejects_an_empty_selected_column(self):
+        csv_file = SimpleUploadedFile(
+            "dataset.csv",
+            "text,empty\nfirst,\nsecond,\n".encode("utf-8"),
+            content_type="text/csv",
+        )
+        self.client.post(
+            reverse("record:import_prompts"), {"prompt_file": csv_file}
+        )
+
+        response = self.client.post(
+            reverse("record:select_csv_prompt_column"), {"column_index": 1}
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("no prompt text", response.json()["error"])
 
     def test_skip_and_previous_preserve_prompt_order(self):
         self.import_prompts("first\nsecond\nthird\n")
@@ -218,3 +316,141 @@ class RecordViewsTests(TestCase):
         archive = zipfile.ZipFile(io.BytesIO(response.content))
         self.assertIn("recordings.csv", archive.namelist())
         self.assertIn("recordings/sample.webm", archive.namelist())
+
+    def test_recordings_panel_lists_searches_and_streams_audio(self):
+        csv_path = self.temp_dir / "recordings.csv"
+        recordings_dir = self.temp_dir / "recordings"
+        recordings_dir.mkdir(parents=True, exist_ok=True)
+        filename = "sample.wav"
+        (recordings_dir / filename).write_bytes(self.make_wav())
+        with csv_path.open("w", encoding="utf-8", newline="") as csv_file:
+            writer = csv.writer(csv_file)
+            writer.writerow(["prompt", "audio_filename"])
+            writer.writerow(["a searchable prompt", f"recordings/{filename}"])
+
+        with patch("record.views.CSV_PATH", csv_path), patch(
+            "record.views.RECORDINGS_DIR", recordings_dir
+        ):
+            panel_response = self.client.get(reverse("record:recordings_panel"))
+            search_response = self.client.get(
+                reverse("record:recordings_panel"), {"q": "searchable"}
+            )
+            empty_search_response = self.client.get(
+                reverse("record:recordings_panel"), {"q": "not-found"}
+            )
+            file_response = self.client.get(
+                reverse("record:recording_file", args=[filename])
+            )
+
+        self.assertContains(panel_response, "Recording library")
+        self.assertContains(panel_response, "a searchable prompt")
+        self.assertContains(panel_response, "1.0 sec")
+        self.assertContains(search_response, "a searchable prompt")
+        self.assertContains(empty_search_response, "No recordings match")
+        self.assertEqual(file_response.status_code, 200)
+        self.assertEqual(file_response["Content-Type"], "audio/x-wav")
+
+    def test_recordings_panel_deletes_audio_and_csv_row(self):
+        csv_path = self.temp_dir / "recordings.csv"
+        recordings_dir = self.temp_dir / "recordings"
+        recordings_dir.mkdir(parents=True, exist_ok=True)
+        filename = "delete-me.wav"
+        file_path = recordings_dir / filename
+        file_path.write_bytes(self.make_wav())
+        with csv_path.open("w", encoding="utf-8", newline="") as csv_file:
+            writer = csv.writer(csv_file)
+            writer.writerow(["prompt", "audio_filename"])
+            writer.writerow(["delete me", f"recordings/{filename}"])
+
+        with patch("record.views.CSV_PATH", csv_path), patch(
+            "record.views.RECORDINGS_DIR", recordings_dir
+        ):
+            response = self.client.post(
+                reverse("record:delete_recording", args=[filename])
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(file_path.exists())
+        with csv_path.open("r", encoding="utf-8") as csv_file:
+            self.assertEqual(list(csv.reader(csv_file)), [["prompt", "audio_filename"]])
+
+    def test_recordings_panel_bulk_deletes_only_selected_rows(self):
+        csv_path = self.temp_dir / "recordings.csv"
+        recordings_dir = self.temp_dir / "recordings"
+        recordings_dir.mkdir(parents=True, exist_ok=True)
+        filenames = ["first.wav", "keep.wav", "third.wav"]
+        for filename in filenames:
+            (recordings_dir / filename).write_bytes(self.make_wav())
+        with csv_path.open("w", encoding="utf-8", newline="") as csv_file:
+            writer = csv.writer(csv_file)
+            writer.writerow(["prompt", "audio_filename"])
+            for filename in filenames:
+                writer.writerow([filename, f"recordings/{filename}"])
+
+        with patch("record.views.CSV_PATH", csv_path), patch(
+            "record.views.RECORDINGS_DIR", recordings_dir
+        ):
+            panel_response = self.client.get(reverse("record:recordings_panel"))
+            response = self.client.post(
+                reverse("record:bulk_delete_recordings"),
+                {"filenames": ["first.wav", "third.wav", "not-referenced.wav"]},
+            )
+
+        self.assertContains(panel_response, "Select all on this page")
+        self.assertContains(panel_response, 'class="recording-checkbox"', count=3)
+        self.assertRedirects(
+            response,
+            f"{reverse('record:recordings_panel')}?deleted_count=2",
+            fetch_redirect_response=False,
+        )
+        self.assertFalse((recordings_dir / "first.wav").exists())
+        self.assertTrue((recordings_dir / "keep.wav").exists())
+        self.assertFalse((recordings_dir / "third.wav").exists())
+        with csv_path.open("r", encoding="utf-8") as csv_file:
+            rows = list(csv.reader(csv_file))
+        self.assertEqual(
+            rows,
+            [["prompt", "audio_filename"], ["keep.wav", "recordings/keep.wav"]],
+        )
+
+    def test_panel_rerecord_replaces_file_then_restores_prompt_progress(self):
+        csv_path = self.temp_dir / "recordings.csv"
+        recordings_dir = self.temp_dir / "recordings"
+        recordings_dir.mkdir(parents=True, exist_ok=True)
+        old_filename = "old.wav"
+        (recordings_dir / old_filename).write_bytes(self.make_wav(amplitude=0.1))
+        with csv_path.open("w", encoding="utf-8", newline="") as csv_file:
+            writer = csv.writer(csv_file)
+            writer.writerow(["prompt", "audio_filename"])
+            writer.writerow(["old panel prompt", f"recordings/{old_filename}"])
+
+        self.import_prompts("current first\ncurrent second\n")
+        self.client.post(reverse("record:skip_prompt"))
+
+        with patch("record.views.CSV_PATH", csv_path), patch(
+            "record.views.RECORDINGS_DIR", recordings_dir
+        ):
+            rerecord_response = self.client.post(
+                reverse("record:rerecord_recording", args=[old_filename])
+            )
+            recorder_response = self.client.get(reverse("record:page"))
+            save_response = self.client.post(
+                reverse("record:save"),
+                {
+                    "prompt": "old panel prompt",
+                    "audio": SimpleUploadedFile(
+                        "replacement.wav",
+                        self.make_wav(amplitude=0.3),
+                        content_type="audio/wav",
+                    ),
+                },
+            )
+
+        self.assertRedirects(rerecord_response, reverse("record:page"))
+        self.assertContains(recorder_response, "old panel prompt")
+        self.assertEqual(save_response.status_code, 200)
+        payload = save_response.json()
+        self.assertTrue(payload["returned_from_rerecord"])
+        self.assertEqual(payload["prompt"], "current second")
+        self.assertFalse((recordings_dir / old_filename).exists())
+        self.assertEqual(len(list(recordings_dir.glob("*.wav"))), 1)

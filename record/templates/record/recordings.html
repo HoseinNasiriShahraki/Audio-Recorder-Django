@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Recordings library</title>
+    <style>
+      :root {
+        --ink: #080d18;
+        --panel: #101827;
+        --raised: #151f31;
+        --line: #26334a;
+        --text: #f7fbff;
+        --muted: #91a0b8;
+        --cyan: #5ee7f7;
+        --blue: #2c9cff;
+        --green: #66e3a4;
+        --amber: #ffc46b;
+        --coral: #ff7a7a;
+      }
+      * { box-sizing: border-box; }
+      body {
+        min-height: 100vh;
+        margin: 0;
+        padding: clamp(18px, 4vw, 48px);
+        background:
+          radial-gradient(circle at 85% 5%, rgba(44, 156, 255, 0.12), transparent 30rem),
+          var(--ink);
+        color: var(--text);
+        font-family: "Segoe UI", Tahoma, sans-serif;
+      }
+      button, input { font: inherit; }
+      a { color: inherit; }
+      .shell { width: min(1280px, 100%); margin: 0 auto; }
+      .topbar {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 28px;
+      }
+      .eyebrow {
+        margin: 0 0 8px;
+        color: var(--cyan);
+        font: 700 0.7rem/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+        letter-spacing: 0.16em;
+      }
+      h1 { margin: 0; font-size: clamp(2rem, 5vw, 4.2rem); line-height: 0.95; letter-spacing: -0.045em; }
+      .lede { max-width: 620px; margin: 15px 0 0; color: var(--muted); line-height: 1.6; }
+      .back-link, .download-all, .button-link, button {
+        display: inline-flex;
+        min-height: 40px;
+        align-items: center;
+        justify-content: center;
+        padding: 8px 15px;
+        border: 1px solid #34445f;
+        border-radius: 999px;
+        background: transparent;
+        color: #cbd6e7;
+        font-size: 0.82rem;
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .download-all { border-color: transparent; background: linear-gradient(135deg, var(--cyan), var(--blue)); color: #07111e; }
+      .top-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        overflow: hidden;
+        margin-bottom: 22px;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: var(--panel);
+      }
+      .stat { padding: 20px; border-right: 1px solid var(--line); }
+      .stat:last-child { border-right: 0; }
+      .stat-value { display: block; font: 700 clamp(1.6rem, 3vw, 2.5rem)/1 ui-monospace, SFMono-Regular, Consolas, monospace; }
+      .stat-label { display: block; margin-top: 8px; color: var(--muted); font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; }
+      .library {
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        background: rgba(16, 24, 39, 0.96);
+        box-shadow: 0 28px 70px rgba(0, 0, 0, 0.32);
+      }
+      .library-tools {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        padding: 18px 20px;
+        border-bottom: 1px solid var(--line);
+      }
+      .search { position: relative; width: min(460px, 100%); }
+      .search input {
+        width: 100%;
+        min-height: 44px;
+        padding: 10px 94px 10px 15px;
+        border: 1px solid #33435e;
+        border-radius: 12px;
+        outline: 0;
+        background: #0b1423;
+        color: var(--text);
+      }
+      .search input:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(94, 231, 247, 0.12); }
+      .search button { position: absolute; top: 5px; right: 5px; min-height: 34px; border: 0; background: #1e304a; }
+      .result-count { color: var(--muted); font: 650 0.76rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap; }
+      .notice { margin: 0; padding: 12px 20px; background: rgba(102, 227, 164, 0.1); color: var(--green); font-size: 0.85rem; }
+      .notice.warning { background: rgba(255, 196, 107, 0.1); color: var(--amber); }
+      .bulk-bar {
+        display: flex;
+        min-height: 54px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 9px 20px;
+        border-bottom: 1px solid var(--line);
+        background: #0c1626;
+      }
+      .select-page { display: inline-flex; align-items: center; gap: 10px; color: #cbd6e7; font-size: 0.82rem; cursor: pointer; }
+      .selection-summary { margin-left: 8px; color: var(--muted); font: 0.72rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; }
+      input[type="checkbox"] {
+        width: 17px;
+        height: 17px;
+        margin: 0;
+        accent-color: var(--cyan);
+        cursor: pointer;
+      }
+      .bulk-delete { min-height: 36px; border-color: rgba(255, 122, 122, 0.45); color: var(--coral); }
+      .bulk-delete:not(:disabled):hover { background: rgba(255, 122, 122, 0.1); }
+      .bulk-delete:disabled { cursor: not-allowed; opacity: 0.35; }
+      .table-wrap { overflow-x: auto; }
+      table { width: 100%; min-width: 1030px; border-collapse: collapse; }
+      th {
+        padding: 12px 16px;
+        background: #121d30;
+        color: #71829d;
+        font: 700 0.68rem/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+        letter-spacing: 0.1em;
+        text-align: left;
+        text-transform: uppercase;
+      }
+      td { padding: 16px; border-top: 1px solid #1c293e; vertical-align: middle; }
+      tbody tr:hover { background: rgba(44, 156, 255, 0.035); }
+      tbody tr.selected-row { background: rgba(94, 231, 247, 0.07); box-shadow: inset 3px 0 var(--cyan); }
+      .select-cell { width: 48px; padding-right: 4px; text-align: center; }
+      .prompt-cell { width: 35%; }
+      .prompt-text { margin: 0; font-family: Tahoma, "Segoe UI", sans-serif; line-height: 1.7; text-align: start; unicode-bidi: plaintext; }
+      .filename { display: block; max-width: 190px; overflow: hidden; color: #9fb0c7; font: 0.72rem/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
+      audio { width: 230px; height: 38px; }
+      .meta { color: var(--muted); font-size: 0.76rem; white-space: nowrap; }
+      .status {
+        display: inline-flex;
+        padding: 5px 9px;
+        border-radius: 999px;
+        font: 700 0.66rem/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .status.ready { background: rgba(102, 227, 164, 0.1); color: var(--green); }
+      .status.legacy { background: rgba(255, 196, 107, 0.1); color: var(--amber); }
+      .status.missing, .status.invalid { background: rgba(255, 122, 122, 0.1); color: var(--coral); }
+      .row-actions { display: flex; align-items: center; gap: 7px; }
+      .row-actions form { margin: 0; }
+      .button-link, .row-actions button { min-height: 34px; padding: 6px 11px; border-radius: 9px; font-size: 0.72rem; }
+      .row-actions .delete { border-color: rgba(255, 122, 122, 0.35); color: var(--coral); }
+      button:hover, .button-link:hover, .back-link:hover { background: #1b2a41; }
+      .empty { padding: 70px 24px; color: var(--muted); text-align: center; }
+      .empty strong { display: block; margin-bottom: 8px; color: var(--text); font-size: 1.15rem; }
+      .pagination { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 18px; border-top: 1px solid var(--line); }
+      .pagination a { padding: 7px 12px; border: 1px solid #34445f; border-radius: 9px; color: #cbd6e7; font-size: 0.78rem; text-decoration: none; }
+      .pagination span { color: var(--muted); font: 0.75rem/1 ui-monospace, SFMono-Regular, Consolas, monospace; }
+      button:focus-visible, a:focus-visible, input:focus-visible, audio:focus-visible { outline: 3px solid rgba(94, 231, 247, 0.45); outline-offset: 3px; }
+      @media (max-width: 760px) {
+        .topbar, .library-tools { align-items: stretch; flex-direction: column; }
+        .top-actions { justify-content: flex-start; }
+        .stats { grid-template-columns: repeat(2, 1fr); }
+        .stat:nth-child(2) { border-right: 0; }
+        .stat:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+        .result-count { white-space: normal; }
+        .bulk-bar { align-items: stretch; flex-direction: column; }
+        .bulk-delete { width: 100%; }
+      }
+      @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">DATASET CATALOG</p>
+          <h1>Recording library</h1>
+          <p class="lede">Listen, inspect, download, replace, or remove every recording currently referenced by your dataset metadata.</p>
+        </div>
+        <nav class="top-actions" aria-label="Recording actions">
+          <a class="back-link" href="{% url 'record:page' %}">← Back to recorder</a>
+          <a class="download-all" href="{% url 'record:dataset_zip' %}">Download dataset ZIP</a>
+        </nav>
+      </header>
+
+      <section class="stats" aria-label="Recording statistics">
+        <div class="stat"><strong class="stat-value">{{ stats.total }}</strong><span class="stat-label">CSV entries</span></div>
+        <div class="stat"><strong class="stat-value">{{ stats.wav }}</strong><span class="stat-label">Ready WAV</span></div>
+        <div class="stat"><strong class="stat-value">{{ stats.legacy }}</strong><span class="stat-label">Legacy formats</span></div>
+        <div class="stat"><strong class="stat-value">{{ stats.missing }}</strong><span class="stat-label">Missing files</span></div>
+      </section>
+
+      <section class="library">
+        {% if deleted_count %}<p class="notice">{{ deleted_count }} recording{{ deleted_count|pluralize }} deleted from the dataset and storage.</p>{% endif %}
+        {% if selection_required %}<p class="notice warning">Select at least one recording before using bulk delete.</p>{% endif %}
+        <div class="library-tools">
+          <form class="search" method="get">
+            <label hidden for="recordingSearch">Search prompt or filename</label>
+            <input id="recordingSearch" name="q" value="{{ search_query }}" placeholder="Search prompt or filename…" />
+            <button type="submit">Search</button>
+          </form>
+          <span class="result-count">{{ page_obj.paginator.count }} matching recording{{ page_obj.paginator.count|pluralize }}</span>
+        </div>
+
+        {% if page_obj.object_list %}
+          <form
+            class="bulk-bar"
+            id="bulkDeleteForm"
+            method="post"
+            action="{% url 'record:bulk_delete_recordings' %}"
+          >
+            {% csrf_token %}
+            <label class="select-page">
+              <input id="selectAllRecordings" type="checkbox" />
+              <span>Select all on this page</span>
+              <span class="selection-summary" id="selectionSummary">0 selected</span>
+            </label>
+            <button class="bulk-delete" id="bulkDeleteBtn" type="submit" disabled>Delete selected</button>
+          </form>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="select-cell" aria-label="Selection"></th><th>Prompt</th><th>Preview</th><th>File</th><th>Quality</th><th>Actions</th></tr></thead>
+              <tbody>
+                {% for recording in page_obj.object_list %}
+                  <tr>
+                    <td class="select-cell">
+                      <input
+                        class="recording-checkbox"
+                        type="checkbox"
+                        name="filenames"
+                        value="{{ recording.filename }}"
+                        form="bulkDeleteForm"
+                        aria-label="Select {{ recording.filename }}"
+                      />
+                    </td>
+                    <td class="prompt-cell"><p class="prompt-text" lang="fa" dir="auto">{{ recording.prompt }}</p></td>
+                    <td>
+                      {% if recording.exists %}
+                        <audio controls preload="none" src="{% url 'record:recording_file' recording.filename %}"></audio>
+                      {% else %}
+                        <span class="meta">File unavailable</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      <span class="filename" title="{{ recording.filename }}">{{ recording.filename }}</span>
+                      <span class="meta">{{ recording.format }} · {% if recording.size %}{{ recording.size|filesizeformat }}{% else %}—{% endif %}</span>
+                    </td>
+                    <td>
+                      <span class="status {{ recording.status }}">{{ recording.status }}</span><br />
+                      <span class="meta">{% if recording.duration != None %}{{ recording.duration|floatformat:1 }} sec{% else %}Duration —{% endif %}</span>
+                    </td>
+                    <td>
+                      <div class="row-actions">
+                        {% if recording.exists %}<a class="button-link" href="{% url 'record:recording_file' recording.filename %}?download=1">Download</a>{% endif %}
+                        <form method="post" action="{% url 'record:rerecord_recording' recording.filename %}">
+                          {% csrf_token %}<button type="submit">Re-record</button>
+                        </form>
+                        <form method="post" action="{% url 'record:delete_recording' recording.filename %}" onsubmit="return confirm('Delete this recording permanently?');">
+                          {% csrf_token %}<button class="delete" type="submit">Delete</button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% if page_obj.paginator.num_pages > 1 %}
+            <nav class="pagination" aria-label="Recordings pages">
+              {% if page_obj.has_previous %}<a href="?q={{ search_query|urlencode }}&page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+              <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+              {% if page_obj.has_next %}<a href="?q={{ search_query|urlencode }}&page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+            </nav>
+          {% endif %}
+        {% else %}
+          <div class="empty">
+            <strong>{% if search_query %}No recordings match this search.{% else %}No recordings yet.{% endif %}</strong>
+            <span>{% if search_query %}Try a different prompt or filename.{% else %}Return to the recorder and save your first take.{% endif %}</span>
+          </div>
+        {% endif %}
+      </section>
+    </main>
+    <script>
+      const selectAll = document.getElementById("selectAllRecordings");
+      const checkboxes = Array.from(document.querySelectorAll(".recording-checkbox"));
+      const selectionSummary = document.getElementById("selectionSummary");
+      const bulkDeleteButton = document.getElementById("bulkDeleteBtn");
+      const bulkDeleteForm = document.getElementById("bulkDeleteForm");
+
+      if (bulkDeleteForm) {
+        function updateSelection() {
+          const selected = checkboxes.filter((checkbox) => checkbox.checked);
+          selectionSummary.textContent = `${selected.length} selected`;
+          bulkDeleteButton.disabled = selected.length === 0;
+          selectAll.checked = selected.length > 0 && selected.length === checkboxes.length;
+          selectAll.indeterminate = selected.length > 0 && selected.length < checkboxes.length;
+          checkboxes.forEach((checkbox) => {
+            checkbox.closest("tr").classList.toggle("selected-row", checkbox.checked);
+          });
+        }
+
+        selectAll.addEventListener("change", () => {
+          checkboxes.forEach((checkbox) => { checkbox.checked = selectAll.checked; });
+          updateSelection();
+        });
+        checkboxes.forEach((checkbox) => checkbox.addEventListener("change", updateSelection));
+        bulkDeleteForm.addEventListener("submit", (event) => {
+          const count = checkboxes.filter((checkbox) => checkbox.checked).length;
+          if (!count || !confirm(`Delete ${count} selected recording${count === 1 ? "" : "s"} permanently?`)) {
+            event.preventDefault();
+          }
+        });
+        updateSelection();
+      }
+    </script>
+  </body>
+</html>

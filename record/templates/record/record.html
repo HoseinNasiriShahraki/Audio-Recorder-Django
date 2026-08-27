@@ -87,6 +87,79 @@
       }
       .import-button { flex: 0 0 auto; min-height: 40px; padding: 8px 17px; }
       .file-input { display: none; }
+      .csv-preview {
+        margin-top: 18px;
+        padding: 20px;
+        border: 1px solid rgba(94, 231, 247, 0.2);
+        border-radius: 18px;
+        background: #0b1423;
+      }
+      .csv-preview-header, .csv-picker, .csv-actions {
+        display: flex;
+        align-items: center;
+      }
+      .csv-preview-header { justify-content: space-between; gap: 18px; margin-bottom: 16px; }
+      .csv-preview-title { margin: 0; font-size: 1rem; }
+      .csv-preview-meta { margin: 4px 0 0; color: var(--muted); font-size: 0.78rem; }
+      .csv-badge {
+        padding: 5px 9px;
+        border: 1px solid rgba(94, 231, 247, 0.24);
+        border-radius: 999px;
+        color: var(--cyan);
+        font: 700 0.66rem/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+        letter-spacing: 0.1em;
+      }
+      .csv-picker { gap: 12px; margin-bottom: 14px; }
+      .csv-picker label { color: #cbd6e7; font-size: 0.85rem; font-weight: 650; }
+      .csv-picker select {
+        min-width: min(320px, 100%);
+        min-height: 42px;
+        padding: 8px 36px 8px 12px;
+        border: 1px solid #35445e;
+        border-radius: 10px;
+        background: #111d30;
+        color: var(--text);
+        font: inherit;
+      }
+      .csv-table-wrap {
+        max-height: 286px;
+        overflow: auto;
+        border: 1px solid #25344c;
+        border-radius: 12px;
+        background: #08111f;
+      }
+      .csv-table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 0.8rem; }
+      .csv-table th { position: sticky; top: 0; z-index: 1; padding: 0; background: #162238; text-align: left; }
+      .csv-table th button {
+        width: 100%;
+        min-height: 42px;
+        padding: 9px 12px;
+        border-radius: 0;
+        background: transparent;
+        color: #cbd6e7;
+        font: 700 0.74rem/1.2 ui-monospace, SFMono-Regular, Consolas, monospace;
+        text-align: left;
+      }
+      .csv-table th button:hover { transform: none; background: rgba(94, 231, 247, 0.08); }
+      .csv-table td {
+        max-width: 300px;
+        padding: 10px 12px;
+        border-top: 1px solid #1d2a3f;
+        color: #aebbd0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .csv-table .row-index {
+        width: 46px;
+        min-width: 46px;
+        color: #667792;
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        text-align: right;
+      }
+      .csv-table .selected-column { background: rgba(44, 156, 255, 0.1); color: var(--text); }
+      .csv-actions { justify-content: flex-end; gap: 10px; margin-top: 15px; }
+      .csv-actions button { min-height: 40px; padding: 8px 17px; }
       .progress-section { margin: 24px 0 32px; }
       .progress-copy {
         justify-content: space-between;
@@ -209,7 +282,7 @@
       .saved:empty { display: none; }
       .footer-row { margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--line); }
       .shortcut-list { justify-content: center; gap: 15px; flex-wrap: wrap; color: #6f809b; font-size: 0.76rem; }
-      .download { margin-top: 16px; text-align: center; }
+      .download { display: flex; justify-content: center; gap: 10px; margin-top: 16px; color: #4f6079; text-align: center; }
       .download a { color: var(--cyan); font-weight: 650; text-decoration: none; }
       .download a:hover { text-decoration: underline; }
       @keyframes pulse { 50% { opacity: 0.48; transform: scale(0.82); } }
@@ -218,6 +291,10 @@
         .card { padding: 20px 16px; border-radius: 20px; }
         .prompt-source { align-items: stretch; flex-direction: column; }
         .import-button { width: 100%; }
+        .csv-preview { padding: 16px 12px; }
+        .csv-preview-header, .csv-picker { align-items: flex-start; flex-direction: column; }
+        .csv-picker select { width: 100%; min-width: 0; }
+        .csv-actions button { flex: 1; }
         .progress-copy { align-items: flex-start; flex-direction: column; gap: 4px; }
         .signal-label { font-size: 0.64rem; letter-spacing: 0.09em; white-space: nowrap; }
         .signal-format { display: none; }
@@ -234,9 +311,32 @@
       {% csrf_token %}
       <div class="prompt-source">
         <span class="source-name" id="sourceName" title="{{ prompt_state.filename }}">{{ prompt_state.filename }}</span>
-        <input class="file-input" id="promptFile" type="file" accept=".txt,text/plain" />
-        <button class="secondary import-button" id="importBtn" type="button">Import text file</button>
+        <input class="file-input" id="promptFile" type="file" accept=".txt,.csv,text/plain,text/csv" />
+        <button class="secondary import-button" id="importBtn" type="button">Import TXT / CSV</button>
       </div>
+      <section class="csv-preview" id="csvPreviewPanel" aria-labelledby="csvPreviewTitle" hidden>
+        <div class="csv-preview-header">
+          <div>
+            <h2 class="csv-preview-title" id="csvPreviewTitle">Choose the prompt column</h2>
+            <p class="csv-preview-meta" id="csvPreviewMeta"></p>
+          </div>
+          <span class="csv-badge">CSV HEAD · 5 ROWS</span>
+        </div>
+        <div class="csv-picker">
+          <label for="csvColumnSelect">Text column</label>
+          <select id="csvColumnSelect"></select>
+        </div>
+        <div class="csv-table-wrap">
+          <table class="csv-table">
+            <thead><tr id="csvPreviewHead"></tr></thead>
+            <tbody id="csvPreviewBody"></tbody>
+          </table>
+        </div>
+        <div class="csv-actions">
+          <button class="secondary" id="cancelCsvBtn" type="button">Cancel</button>
+          <button id="confirmCsvBtn" type="button">Use selected column</button>
+        </div>
+      </section>
       <section class="progress-section" aria-label="Prompt progress">
         <div class="progress-copy">
           <span>Sentence <strong id="currentNumber">{{ prompt_state.current_number }}</strong> of <strong id="totalCount">{{ prompt_state.total }}</strong></span>
@@ -277,7 +377,11 @@
         <div class="shortcut-list" aria-label="Keyboard shortcuts">
           <span><kbd>Space</kbd> start / stop</span><span><kbd>Enter</kbd> save</span><span><kbd>R</kbd> re-record</span><span><kbd>P</kbd> previous</span><span><kbd>S</kbd> skip</span>
         </div>
-        <div class="download"><a href="{% url 'record:dataset_zip' %}">Download dataset zip</a></div>
+        <div class="download">
+          <a href="{% url 'record:recordings_panel' %}">View recordings</a>
+          <span aria-hidden="true">·</span>
+          <a href="{% url 'record:dataset_zip' %}">Download dataset zip</a>
+        </div>
       </footer>
     </main>
     {{ prompt_state|json_script:"initialPromptState" }}
@@ -301,6 +405,10 @@
         qualityMessage: document.getElementById("qualityMessage"), timer: document.getElementById("recordingTimer"),
         canvas: document.getElementById("waveform"), previewPanel: document.getElementById("previewPanel"),
         previewAudio: document.getElementById("previewAudio"),
+        csvPanel: document.getElementById("csvPreviewPanel"), csvMeta: document.getElementById("csvPreviewMeta"),
+        csvSelect: document.getElementById("csvColumnSelect"), csvHead: document.getElementById("csvPreviewHead"),
+        csvBody: document.getElementById("csvPreviewBody"), csvConfirm: document.getElementById("confirmCsvBtn"),
+        csvCancel: document.getElementById("cancelCsvBtn"),
       };
       let promptState = JSON.parse(document.getElementById("initialPromptState").textContent);
       let currentPrompt = promptState.prompt;
@@ -407,7 +515,7 @@
       }
       function setPhase(nextPhase) {
         phase = nextPhase;
-        const busy = phase === "recording" || phase === "saving" || phase === "loading";
+        const busy = phase === "recording" || phase === "saving" || phase === "loading" || phase === "csv-select";
         elements.start.hidden = phase !== "ready";
         elements.stop.hidden = phase !== "recording";
         elements.stop.disabled = phase !== "recording";
@@ -418,6 +526,8 @@
         elements.previous.disabled = busy || !promptState.previous_available;
         elements.skip.disabled = busy || promptState.complete;
         elements.import.disabled = busy;
+        elements.csvConfirm.disabled = phase === "loading";
+        elements.csvCancel.disabled = phase === "loading";
         elements.signalMonitor.classList.toggle("recording", phase === "recording");
         if (phase === "complete") elements.start.hidden = true;
       }
@@ -562,10 +672,22 @@
         if (!previewValid || !wavBlob || phase !== "preview") return;
         setPhase("saving"); elements.status.textContent = "Saving WAV recording...";
         const recordedPrompt = currentPrompt;
-        const formData = new FormData(); formData.append("prompt", recordedPrompt); formData.append("audio", wavBlob, "recording.wav");
+        const formData = new FormData();
+        formData.append("prompt", recordedPrompt);
+        formData.append("prompt_index", promptState.index);
+        formData.append("prompt_set_id", promptState.prompt_set_id);
+        formData.append("audio", wavBlob, "recording.wav");
         try {
           const response = await fetch("{% url 'record:save' %}", { method: "POST", headers: { "X-CSRFToken": getCookie("csrftoken") }, body: formData });
           const payload = await response.json();
+          if (response.status === 409 && payload.prompt_state) {
+            await discardCapture();
+            updatePromptState(payload.prompt_state);
+            elements.status.textContent = payload.prompt_state.complete
+              ? "All prompts have already been processed."
+              : "The prompt changed in another tab. The recorder is now synced—record the displayed prompt.";
+            return;
+          }
           if (!response.ok) { setPhase("preview"); elements.status.textContent = payload.error || "Saving failed. Please try again."; return; }
           elements.saved.textContent = `Saved: ${recordedPrompt} → ${payload.audio_filename}`;
           await discardCapture(); updatePromptState(payload);
@@ -586,22 +708,115 @@
           setPhase(promptState.complete ? "complete" : "ready"); elements.status.textContent = error.message;
         }
       }
+      function selectCsvColumn(columnIndex) {
+        elements.csvSelect.value = String(columnIndex);
+        elements.csvPanel.querySelectorAll("[data-column]").forEach((cell) => {
+          cell.classList.toggle("selected-column", Number(cell.dataset.column) === Number(columnIndex));
+        });
+      }
+      function renderCsvPreview(payload) {
+        elements.csvMeta.textContent = `${payload.filename} · ${payload.row_count} data rows · ${payload.columns.length} columns`;
+        elements.csvSelect.textContent = "";
+        elements.csvHead.textContent = "";
+        elements.csvBody.textContent = "";
+
+        const indexHeader = document.createElement("th");
+        indexHeader.className = "row-index";
+        indexHeader.scope = "col";
+        indexHeader.textContent = "#";
+        elements.csvHead.appendChild(indexHeader);
+
+        payload.columns.forEach((column, columnIndex) => {
+          const option = document.createElement("option");
+          option.value = columnIndex;
+          option.textContent = column;
+          elements.csvSelect.appendChild(option);
+
+          const header = document.createElement("th");
+          header.scope = "col";
+          header.dataset.column = columnIndex;
+          const headerButton = document.createElement("button");
+          headerButton.type = "button";
+          headerButton.dataset.column = columnIndex;
+          headerButton.textContent = column;
+          headerButton.title = `Use ${column} as prompt text`;
+          headerButton.addEventListener("click", () => selectCsvColumn(columnIndex));
+          header.appendChild(headerButton);
+          elements.csvHead.appendChild(header);
+        });
+
+        payload.preview_rows.forEach((row, rowIndex) => {
+          const tableRow = document.createElement("tr");
+          const indexCell = document.createElement("td");
+          indexCell.className = "row-index";
+          indexCell.textContent = rowIndex;
+          tableRow.appendChild(indexCell);
+          payload.columns.forEach((column, columnIndex) => {
+            const cell = document.createElement("td");
+            const value = row[columnIndex] || "";
+            cell.dataset.column = columnIndex;
+            cell.dir = "auto";
+            cell.textContent = value;
+            cell.title = value;
+            tableRow.appendChild(cell);
+          });
+          elements.csvBody.appendChild(tableRow);
+        });
+
+        elements.csvPanel.hidden = false;
+        selectCsvColumn(0);
+        setPhase("csv-select");
+      }
+      async function confirmCsvColumn() {
+        const formData = new FormData();
+        formData.append("column_index", elements.csvSelect.value);
+        setPhase("loading");
+        elements.status.textContent = "Loading prompts from the selected CSV column...";
+        try {
+          const response = await fetch("{% url 'record:select_csv_prompt_column' %}", {
+            method: "POST",
+            headers: { "X-CSRFToken": getCookie("csrftoken") },
+            body: formData,
+          });
+          const payload = await response.json();
+          if (!response.ok) throw new Error(payload.error || "Could not use the selected column.");
+          elements.csvPanel.hidden = true;
+          elements.saved.textContent = "";
+          updatePromptState(payload);
+          elements.status.textContent = `Loaded ${payload.total} prompts from the selected CSV column.`;
+        } catch (error) {
+          setPhase("csv-select");
+          elements.status.textContent = error.message;
+        }
+      }
       async function importPromptFile() {
         const file = elements.file.files[0];
         if (!file) return;
-        await discardCapture(); setPhase("loading"); elements.status.textContent = "Importing prompt file...";
+        await discardCapture(); elements.csvPanel.hidden = true; setPhase("loading"); elements.status.textContent = "Importing prompt file...";
         const formData = new FormData(); formData.append("prompt_file", file);
         try {
           const response = await fetch("{% url 'record:import_prompts' %}", { method: "POST", headers: { "X-CSRFToken": getCookie("csrftoken") }, body: formData });
           const payload = await response.json();
           if (!response.ok) throw new Error(payload.error || "Could not import the prompt file.");
-          elements.saved.textContent = ""; updatePromptState(payload); elements.status.textContent = `Loaded ${payload.total} prompts in file order.`;
+          if (payload.requires_column_selection) {
+            renderCsvPreview(payload);
+            elements.status.textContent = "Preview the CSV and choose the column containing prompt text.";
+          } else {
+            elements.saved.textContent = ""; updatePromptState(payload); elements.status.textContent = `Loaded ${payload.total} prompts in file order.`;
+          }
         } catch (error) {
           setPhase(promptState.complete ? "complete" : "ready"); elements.status.textContent = error.message;
         } finally { elements.file.value = ""; }
       }
       elements.import.addEventListener("click", () => elements.file.click());
       elements.file.addEventListener("change", importPromptFile);
+      elements.csvSelect.addEventListener("change", () => selectCsvColumn(elements.csvSelect.value));
+      elements.csvConfirm.addEventListener("click", confirmCsvColumn);
+      elements.csvCancel.addEventListener("click", () => {
+        elements.csvPanel.hidden = true;
+        setPhase(promptState.complete ? "complete" : "ready");
+        elements.status.textContent = "CSV import cancelled. Current prompts were not changed.";
+      });
       elements.start.addEventListener("click", startRecording);
       elements.stop.addEventListener("click", stopRecording);
       elements.save.addEventListener("click", savePreview);
