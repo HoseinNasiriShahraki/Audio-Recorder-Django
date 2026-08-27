@@ -17,13 +17,14 @@ python manage.py runserver
 ## Prompts and output
 
 - Prompts are loaded from `record/data/prompts.txt`, one non-empty line per prompt.
-- A user can import a UTF-8 `.txt` prompt file from the recording page. Imported prompts and progress are kept in that browser session.
+- A user can import a UTF-8 `.txt` or `.csv` prompt file from the recording page. CSV imports show the columns and first five rows, then let the user choose which column contains prompt text. Imported prompts and progress are kept in that browser session.
 - Prompts are presented in file order, and progress advances after each recording is saved successfully.
 - Recordings can be previewed and re-recorded before saving. Previous and Skip controls are available without changing prompt order.
 - Recordings shorter than 0.7 seconds or detected as silence are rejected in both the browser and server.
 - Recordings are resampled in the browser and validated by the server as 16-bit mono WAV at 16 kHz before being saved under `media/recordings/`.
 - Keyboard shortcuts: Space starts/stops, Enter saves a valid preview, R re-records, P goes back, and S skips.
 - Metadata is appended to `record/data/recordings.csv` with columns: `prompt`, `audio_filename`.
+- The recordings library at `http://127.0.0.1:8000/recordings/` provides search, pagination, playback, duration and format status, individual downloads, single or multi-select deletion, and re-recording while preserving current prompt progress.
 - Download everything as a single archive from `http://127.0.0.1:8000/dataset.zip`.
 
 ## Docker
