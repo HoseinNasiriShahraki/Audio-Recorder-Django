@@ -122,8 +122,8 @@ STATIC_URL = "static/"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
-# Allow a 15 MB prompt file plus multipart form overhead.
-DATA_UPLOAD_MAX_MEMORY_SIZE = 16 * 1024 * 1024
+# Allow a 50 MB prompt file plus multipart form overhead.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 52 * 1024 * 1024
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.1/ref/settings/#default-auto-field
